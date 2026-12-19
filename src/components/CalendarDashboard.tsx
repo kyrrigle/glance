@@ -169,7 +169,7 @@ function isCalendarDemoMode(): boolean {
   return CALENDAR_DEMO_MODE;
 }
 
-function readHiddenCalendars(): { [id: string]: boolean } {
+export function readHiddenCalendars(): { [id: string]: boolean } {
   var parsed = readStorageJSON<{ [id: string]: boolean }>(HIDDEN_CALS_STORAGE_KEY);
   return parsed && typeof parsed === 'object' ? parsed : {};
 }

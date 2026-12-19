@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   CarouselScheduleStep,
   CityConfig,
@@ -25,6 +25,8 @@ import {
 } from './utils/storage';
 import { describeWMO } from './utils/weather';
 import { computeTargetSky, getSkyThemeMode } from './canvas/skyPalettes';
+import { MorningDashboard } from './components/MorningDashboard';
+import { homeTime, inMorningWindow } from './utils/morning';
 import { AtmosphereCanvas } from './canvas/AtmosphereCanvas';
 import { TopControls } from './components/TopControls';
 import { HeroSpotlight } from './components/HeroSpotlight';
@@ -47,6 +49,8 @@ var UNITS_STORAGE_KEY = 'glance:units:v1';
 // Slide order (top to bottom): weather, stocks, calendar, world, news, photos
 var NEWS_SLIDE = 4;
 var PHOTOS_SLIDE = 5;
+// Morning precedes the regular slides, without renumbering saved slide IDs.
+var MORNING_SLIDE = 6;
 var TOTAL_SLIDES = 6;
 
 
@@ -156,6 +160,7 @@ interface DemoOverride {
   windKmh?: number;
   minutesSinceMidnight?: number;
   disableNightQuiet?: boolean;
+  forceMorning?: boolean;
   forceAmbient?: boolean; // ?demo=ambient shows the night ambient screen any time
 }
 
@@ -165,6 +170,7 @@ function getDemoOverride(): DemoOverride | null {
     var match = search.match(/[?&]demo=([a-z-]+)/i);
     if (!match) return null;
     var mode = match[1].toLowerCase();
+    if (mode === 'morning') return { forceMorning: true };
     if (mode === 'rain') {
       return { weatherKind: 'rain', cloudCover: 88, windKmh: 22, disableNightQuiet: true };
     }
@@ -472,7 +478,7 @@ function DashboardShell(props: DashboardShellProps) {
     function () {
       if (prevSavedSlideRef.current !== activeSlide) {
         prevSavedSlideRef.current = activeSlide;
-        writeStoredActiveSlide(activeSlide);
+        if (activeSlide !== MORNING_SLIDE) writeStoredActiveSlide(activeSlide);
       }
     },
     [activeSlide]
@@ -583,6 +589,7 @@ function DashboardShell(props: DashboardShellProps) {
   var gestureFlushTimerRef = useRef<number | null>(null);
   var manualPauseSecRef = useRef<number>(300);
   var lastPauseBumpMsRef = useRef<number>(0);
+  var lastInteraction = useRef(Date.now());
   var lastActivityTickMsRef = useRef<number>(0);
   var scheduleIdxRef = useRef<number>(0);
 
@@ -630,6 +637,7 @@ function DashboardShell(props: DashboardShellProps) {
   // calendar month strip) on the iPad mini 2.
   function recordUserActivity() {
     var now = Date.now();
+    lastInteraction.current = now;
     // Any activity while the dashboards are woken at night keeps them up
     if (ambientWakeUntilRef.current > now) {
       ambientWakeUntilRef.current = now + ambientResumeMsRef.current;
@@ -667,6 +675,7 @@ function DashboardShell(props: DashboardShellProps) {
 
     function handleInteraction(e: Event) {
       if (e && e.isTrusted === false) return;
+      if (e.type === 'scroll' && isInsideClass(e.target, 'morning-list')) return;
       if (e.type === 'touchstart') {
         gestureActiveRef.current = true;
         gestureStartMsRef.current = Date.now();
@@ -803,7 +812,7 @@ function DashboardShell(props: DashboardShellProps) {
 
           setData(json);
           setNowMs(Date.now());
-          setIsStale(false);
+          setIsStale(!!json.stale);
           setLoadError(null);
           writeCachedWeather(json);
 
@@ -869,7 +878,6 @@ function DashboardShell(props: DashboardShellProps) {
 
   var carouselCfg = data && data.config ? data.config.carousel : null;
   var autoRotate = carouselCfg ? carouselCfg.autoRotate : true;
-  autoRotateRef.current = autoRotate;
   var rotateIntervalSec =
     carouselCfg && carouselCfg.intervalSeconds >= 5
       ? carouselCfg.intervalSeconds
@@ -891,7 +899,9 @@ function DashboardShell(props: DashboardShellProps) {
   var enabledSlides = resolveEnabledSlides(
     data && data.config ? data.config.slides : undefined
   );
-  var enabledSlideList: number[] = [];
+  const morning = data?.config.morning ?? __MORNING__;
+  enabledSlides[MORNING_SLIDE] = !!morning?.enabled || !!DEMO_OVERRIDE?.forceMorning;
+  var enabledSlideList: number[] = enabledSlides[MORNING_SLIDE] ? [MORNING_SLIDE] : [];
   for (var es = 0; es < TOTAL_SLIDES; es++) {
     if (enabledSlides[es]) {
       enabledSlideList.push(es);
@@ -931,7 +941,7 @@ function DashboardShell(props: DashboardShellProps) {
   useEffect(
     function () {
       if (!enabledSlides[activeSlide] && enabledSlideList.length > 0) {
-        setActiveSlide(enabledSlideList[0]);
+        setActiveSlide(enabledSlides[0] ? 0 : enabledSlideList[0]);
       }
     },
     [activeSlide, enabledSlidesKey]
@@ -967,15 +977,40 @@ function DashboardShell(props: DashboardShellProps) {
 
   var homeCity = cities.length > 0 ? cities[0] : null;
   var homeWeather = homeCity ? weatherById[homeCity.id] : undefined;
-  var homeClock = getCityClock(
-    nowMs,
-    homeWeather ? homeWeather.utcOffsetSeconds : undefined,
-    timeFormat
-  );
+  const homeClock = useMemo(() => homeTime(nowMs, homeCity?.timezone || __HOME_ZONE__,
+    homeWeather?.utcOffsetSeconds, timeFormat), [nowMs, homeCity, homeWeather, timeFormat]);
 
   var demo = DEMO_OVERRIDE;
+  const morningActive = !!demo?.forceMorning || (!demo &&
+    inMorningWindow(morning, homeClock.daySerial, homeClock.hour24));
+  const wasMorning = useRef(false);
+  const returnMs = (morning?.returnAfterSeconds || 60) * 1000;
+
+  useLayoutEffect(() => {
+    if (morningActive || wasMorning.current) {
+      manualPauseUntilRef.current = 0;
+      scheduleIdxRef.current = 0;
+      setActiveSlide(morningActive ? MORNING_SLIDE : 0);
+      setSelectedCityId(null);
+    }
+    wasMorning.current = morningActive;
+  }, [morningActive]);
+
+  useEffect(() => {
+    if (!morningActive || activeSlide === MORNING_SLIDE) return;
+    let timer: number;
+    function checkIdle() {
+      const remaining = lastInteraction.current + returnMs - Date.now();
+      if (remaining <= 0) setActiveSlide(MORNING_SLIDE);
+      else timer = window.setTimeout(checkIdle, remaining);
+    }
+    checkIdle();
+    return () => window.clearTimeout(timer);
+  }, [morningActive, activeSlide, returnMs]);
+
+  autoRotateRef.current = autoRotate && !morningActive;
   var isNightQuiet = Boolean(
-    !(demo && demo.disableNightQuiet) &&
+    !morningActive && !(demo && demo.disableNightQuiet) &&
       nightMode &&
       nightMode.enabled &&
       isNightQuietHours(homeClock.hour24, nightMode.startHour, nightMode.endHour)
@@ -997,7 +1032,7 @@ function DashboardShell(props: DashboardShellProps) {
   useEffect(
     function () {
       var schedule = rotationScheduleRef.current;
-      if (!autoRotate || ambientVisible || schedule.length === 0) {
+      if (morningActive || !autoRotate || ambientVisible || schedule.length === 0) {
         setIsRotatePaused(false);
         setRotateTargetMs(0);
         return;
@@ -1063,7 +1098,7 @@ function DashboardShell(props: DashboardShellProps) {
         }
       };
     },
-    [autoRotate, ambientVisible, rotateIntervalSec, rotationScheduleKey, manualPauseSec, activeSlide, pauseBump]
+    [morningActive, autoRotate, ambientVisible, rotateIntervalSec, rotationScheduleKey, manualPauseSec, activeSlide, pauseBump]
   );
 
   var activeCity = homeCity;
@@ -1303,6 +1338,7 @@ function DashboardShell(props: DashboardShellProps) {
   function handleTouchStart(e: TouchEvent) {
     if (!e.touches || e.touches.length !== 1) return;
     var ignore =
+      isInsideClass(e.target, 'morning-list') ||
       isInsideClass(e.target, 'cal-day-list') ||
       isInsideClass(e.target, 'stock-chart-wrap');
     touchStartRef.current = {
@@ -1363,6 +1399,17 @@ function DashboardShell(props: DashboardShellProps) {
           transform: 'translate3d(0, ' + String(trackOffsetPx) + 'px, 0)',
         }}
       >
+        {enabledSlides[MORNING_SLIDE] && (
+          <section class="carousel-slide morning" aria-hidden={activeSlide !== MORNING_SLIDE}>
+            <MorningDashboard
+              active={activeSlide === MORNING_SLIDE && !ambientVisible}
+              clock={homeClock} now={nowMs} city={homeCity} weather={homeWeather}
+              units={units} format={timeFormat} animated={animEnabled} moonPhase={moonPhase}
+              stale={isStale || !!data?.stale || (!!data && nowMs - Date.parse(data.fetchedAt) > 20 * 60000)}
+              onUnauthorized={props.onUnauthorized}
+            />
+          </section>
+        )}
         {/* Slide 0: Weather Dashboard */}
         {enabledSlides[0] ? (
         <section
@@ -1503,7 +1550,7 @@ function DashboardShell(props: DashboardShellProps) {
         <section class="carousel-slide" aria-hidden={activeSlide !== 2}>
           <CalendarDashboard
             isActive={activeSlide === 2 && !ambientVisible}
-            preload={preloadReady && !ambientVisible}
+            preload={preloadReady && !ambientVisible && activeSlide !== MORNING_SLIDE}
             nowMs={nowMs}
             timeFormat={timeFormat}
             tripCountdownDays={
@@ -1595,6 +1642,16 @@ function DashboardShell(props: DashboardShellProps) {
           }
           aria-label="Switch dashboard"
         >
+        {enabledSlides[MORNING_SLIDE] && (
+          <button type="button" class={activeSlide === MORNING_SLIDE ? 'rail-btn rail-btn-active' : 'rail-btn'}
+            onClick={() => handleManualSlideSelect(MORNING_SLIDE)} aria-label="Morning dashboard"
+            aria-current={activeSlide === MORNING_SLIDE ? 'page' : undefined} title="Morning dashboard">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 17h20M5 21h14M7 17a5 5 0 0 1 10 0M12 9V2m-3 3 3-3 3 3M4 9l2 2m14-2-2 2M2 14h1m18 0h1" />
+            </svg>
+          </button>
+        )}
         {enabledSlides[0] ? (
         <button
           type="button"
@@ -1841,7 +1898,7 @@ function DashboardShell(props: DashboardShellProps) {
 
         <RotateCountdown
           targetMs={rotateTargetMs}
-          visible={autoRotate && !ambientVisible}
+          visible={autoRotate && !ambientVisible && !morningActive}
           paused={isRotatePaused}
           light={isLightRail}
           photos={activeSlide === PHOTOS_SLIDE}

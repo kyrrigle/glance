@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import dashboard from './config/dashboard.config.json';
 import legacy from '@vitejs/plugin-legacy';
 
 /**
@@ -22,6 +23,11 @@ function safari12ClassicHtml(): Plugin {
 }
 
 export default defineConfig({
+  // Keep the schedule available before the first successful weather request.
+  define: {
+    __MORNING__: JSON.stringify(dashboard.morning ?? null),
+    __HOME_ZONE__: JSON.stringify(dashboard.cities[0].timezone),
+  },
   plugins: [
     legacy({
       targets: ['ios_saf >= 12', 'safari >= 12'],

@@ -196,6 +196,9 @@ func TestWeatherHandlerEndToEnd(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &parsed); err != nil {
 		t.Fatalf("invalid json response: %v", err)
 	}
+	if parsed.Stale {
+		t.Fatal("fresh weather marked stale")
+	}
 	if len(parsed.Weather) != 8 {
 		t.Fatalf("expected 8 cities weather, got %d", len(parsed.Weather))
 	}
@@ -228,5 +231,19 @@ func TestWeatherHandlerEndToEnd(t *testing.T) {
 	WeatherHandler(rec2, req2)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("expected stale cache 200 on upstream failure, got %d: %s", rec2.Code, rec2.Body.String())
+	}
+	var fallback WeatherResponse
+	if err := json.Unmarshal(rec2.Body.Bytes(), &fallback); err != nil || !fallback.Stale {
+		t.Fatalf("expected stale weather flag, decode error: %v", err)
+	}
+}
+
+func TestHourlyWind(t *testing.T) {
+	hours := extractNextHours("2026-12-19T05:00", omHourly{
+		Time:         []string{"2026-12-19T05:00", "2026-12-19T06:00"},
+		WindSpeed10m: []float64{15, 45},
+	}, 1)
+	if len(hours) != 1 || hours[0].WindKmh != 45 {
+		t.Fatalf("unexpected hourly winds: %+v", hours)
 	}
 }

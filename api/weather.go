@@ -35,6 +35,7 @@ type weatherCacheEntry struct {
 }
 
 type HourlyForecast struct {
+	WindKmh     float64 `json:"windKmh,omitempty"`
 	Time        string  `json:"time"`
 	TempC       float64 `json:"tempC"`
 	WeatherCode int     `json:"weatherCode"`
@@ -80,6 +81,7 @@ type CityWeather struct {
 }
 
 type WeatherResponse struct {
+	Stale     bool                   `json:"stale,omitempty"`
 	Version   string                 `json:"version"`
 	FetchedAt string                 `json:"fetchedAt"`
 	Config    config.DashboardConfig `json:"config"`
@@ -114,6 +116,7 @@ type omMinutely15 struct {
 }
 
 type omHourly struct {
+	WindSpeed10m             []float64 `json:"wind_speed_10m"`
 	Time                     []string  `json:"time"`
 	Temperature2m            []float64 `json:"temperature_2m"`
 	WeatherCode              []int     `json:"weather_code"`
@@ -162,13 +165,14 @@ func WeatherHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	forceRefresh := r.URL.Query().Get("refresh") == "1"
-	weather, err := fetchAllWeatherCached(cfg.Cities, forceRefresh)
+	weather, stale, err := fetchAllWeatherCached(cfg.Cities, forceRefresh)
 	if err != nil {
 		auth.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("failed to fetch weather: %v", err))
 		return
 	}
 
 	resp := WeatherResponse{
+		Stale:     stale,
 		Version:   version,
 		FetchedAt: time.Now().UTC().Format(time.RFC3339),
 		Config:    cfg,
@@ -196,7 +200,7 @@ func weatherCacheKey(cities []config.CityConfig) string {
 	return strings.Join(parts, "|")
 }
 
-func fetchAllWeatherCached(cities []config.CityConfig, forceRefresh bool) ([]CityWeather, error) {
+func fetchAllWeatherCached(cities []config.CityConfig, forceRefresh bool) ([]CityWeather, bool, error) {
 	key := weatherCacheKey(cities)
 	if !forceRefresh {
 		weatherCacheMu.Lock()
@@ -204,7 +208,7 @@ func fetchAllWeatherCached(cities []config.CityConfig, forceRefresh bool) ([]Cit
 			out := make([]CityWeather, len(weatherCache.weather))
 			copy(out, weatherCache.weather)
 			weatherCacheMu.Unlock()
-			return out, nil
+			return out, false, nil
 		}
 		weatherCacheMu.Unlock()
 	}
@@ -220,7 +224,7 @@ func fetchAllWeatherCached(cities []config.CityConfig, forceRefresh bool) ([]Cit
 			fetchedAt: time.Now(),
 		}
 		weatherCacheMu.Unlock()
-		return fresh, nil
+		return fresh, false, nil
 	}
 
 	weatherCacheMu.Lock()
@@ -229,10 +233,10 @@ func fetchAllWeatherCached(cities []config.CityConfig, forceRefresh bool) ([]Cit
 		copy(stale, weatherCache.weather)
 		weatherCacheMu.Unlock()
 		log.Printf("[weather] serving stale cache after upstream error: %v", err)
-		return stale, nil
+		return stale, true, nil
 	}
 	weatherCacheMu.Unlock()
-	return nil, err
+	return nil, false, err
 }
 
 func fetchAllWeather(cities []config.CityConfig) ([]CityWeather, error) {
@@ -263,7 +267,7 @@ func fetchAllWeather(cities []config.CityConfig) ([]CityWeather, error) {
 		params.Set("timezone", "auto")
 		params.Set("current", "temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,weather_code,wind_speed_10m,visibility,is_day,cloud_cover")
 		params.Set("minutely_15", "precipitation")
-		params.Set("hourly", "temperature_2m,weather_code,precipitation_probability,is_day")
+		params.Set("hourly", "temperature_2m,wind_speed_10m,weather_code,precipitation_probability,is_day")
 		params.Set("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunshine_duration,uv_index_max,sunrise,sunset")
 		params.Set("past_days", "1")
 		params.Set("forecast_days", "5")
@@ -593,7 +597,12 @@ func extractNextHours(currentISO string, hourly omHourly, limit int) []HourlyFor
 			isDay = hourly.IsDay[i] == 1
 		}
 
+		var wind float64
+		if i < len(hourly.WindSpeed10m) {
+			wind = hourly.WindSpeed10m[i]
+		}
 		out = append(out, HourlyForecast{
+			WindKmh:     wind,
 			Time:        hourly.Time[i],
 			TempC:       tempC,
 			WeatherCode: code,

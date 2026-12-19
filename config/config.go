@@ -21,6 +21,14 @@ var (
 	embeddedErr     error
 )
 
+type MorningConfig struct {
+	Enabled            bool  `json:"enabled"`
+	StartHour          int   `json:"startHour"`
+	EndHour            int   `json:"endHour"`
+	Days               []int `json:"days"`
+	ReturnAfterSeconds int   `json:"returnAfterSeconds"`
+}
+
 type NightModeConfig struct {
 	Enabled    bool    `json:"enabled"`
 	StartHour  int     `json:"startHour"`
@@ -122,6 +130,7 @@ type DashboardConfig struct {
 	TimeFormat       string          `json:"timeFormat"`
 	IdleResetSeconds int             `json:"idleResetSeconds"`
 	NightMode        NightModeConfig `json:"nightMode"`
+	Morning          *MorningConfig  `json:"morning,omitempty"`
 	Ambient          AmbientConfig   `json:"ambient"`
 	Refresh          RefreshConfig   `json:"refresh"`
 	Slides           SlidesConfig    `json:"slides"`
@@ -163,6 +172,23 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 	}
 	if len(cfg.Cities) == 0 {
 		return cfg, fmt.Errorf("config must contain at least one city")
+	}
+
+	if m := cfg.Morning; m != nil && m.Enabled {
+		if m.StartHour < 0 || m.EndHour > 24 || m.StartHour >= m.EndHour {
+			return cfg, fmt.Errorf("morning requires 0 <= startHour < endHour <= 24")
+		}
+		if m.Days == nil {
+			m.Days = []int{0, 1, 2, 3, 4, 5, 6}
+		}
+		for _, day := range m.Days {
+			if day < 0 || day > 6 {
+				return cfg, fmt.Errorf("morning days must be 0 (Sunday) through 6 (Saturday)")
+			}
+		}
+		if m.ReturnAfterSeconds <= 0 {
+			m.ReturnAfterSeconds = 60
+		}
 	}
 
 	upperUnits := strings.ToUpper(strings.TrimSpace(cfg.Units))

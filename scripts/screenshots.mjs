@@ -426,6 +426,7 @@ async function main() {
     // Disable automatic night dimming/ambient so main dashboards stay bright
     // regardless of the local clock (?demo=ambient still forces ambient mode).
     const cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+    if (cfg.morning) cfg.morning.enabled = false;
     cfg.nightMode = { ...(cfg.nightMode || {}), enabled: false };
     fs.writeFileSync(tmpConfigPath, JSON.stringify(cfg, null, 2));
 

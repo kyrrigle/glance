@@ -202,3 +202,22 @@ func TestHolidayThemesConfig(t *testing.T) {
 		t.Fatalf("unexpected christmas override: %+v", x)
 	}
 }
+
+func TestMorningSchedule(t *testing.T) {
+	cfg, err := ParseAndNormalizeConfig(embeddedConfigJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := cfg.Morning
+	if m == nil || !m.Enabled || m.StartHour != 5 || m.EndHour != 8 || len(m.Days) != 7 || m.ReturnAfterSeconds != 60 {
+		t.Fatalf("unexpected morning schedule: %+v", m)
+	}
+	for _, raw := range []string{
+		`{"enabled":true,"startHour":8,"endHour":5}`,
+		`{"enabled":true,"startHour":5,"endHour":8,"days":[7]}`,
+	} {
+		if _, err := ParseAndNormalizeConfig([]byte(`{"cities":[{"id":"home"}],"morning":` + raw + `}`)); err == nil {
+			t.Errorf("accepted invalid morning schedule %s", raw)
+		}
+	}
+}

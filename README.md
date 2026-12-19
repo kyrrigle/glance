@@ -184,6 +184,12 @@ Each of the 15 built-in US & Chinese holiday themes under `photos.holidayThemes`
 
 ---
 
+## Morning dashboard
+
+From 5 AM until 8 AM in the home city, Glance replaces night mode and pauses rotation on today’s weather and agenda. Swipe or use the rail to browse other pages. After 60 seconds of inactivity, Morning returns. At 8 AM, rotation restarts with Weather. Tap the sunrise icon to open Morning anytime without adding it to the rotation.
+
+In [dashboard.config.json](./config/dashboard.config.json), set `morning.enabled`, `startHour`, `endHour` (exclusive), `days` (0 = Sunday through 6 = Saturday), and `returnAfterSeconds`. The agenda uses the calendars visible on Calendar. Touch a long agenda to pause scrolling for 15 seconds.
+
 ## Features
 
 - **One-Time 4-Digit PIN Gate:** Server-side verification via `GLANCE_PASSCODE` + `GLANCE_SESSION_SECRET` issuing a 1-year HMAC-SHA256 `HttpOnly` cookie, protecting all `/api/*` endpoints.
@@ -203,6 +209,7 @@ Each of the 15 built-in US & Chinese holiday themes under `photos.holidayThemes`
 
 Append `?demo=<mode>` to the URL to preview states immediately:
 - **Weather & sky:** `?demo=night`, `?demo=day`, `?demo=sunset`, `?demo=rain`, `?demo=snow`, `?demo=storm`, `?demo=fog`, `?demo=cloudy`, `?demo=wind`
+- **Morning:** `?demo=morning` (forces the morning schedule with live data until you remove the query)
 - **Night ambient:** `?demo=ambient` (shows the night ambient clock at any hour)
 - **Calendar:** `?demo=calendar` (serves 3 generated sample calendars — Work, Personal, Family — with recurring events and a trip countdown through the real `.ics` pipeline)
 - **Photos:** `?demo=photos` (uses 15 bundled stock photos from [`public/demo/photos/`](./public/demo/photos/); see [CREDITS](./public/demo/photos/CREDITS.md))

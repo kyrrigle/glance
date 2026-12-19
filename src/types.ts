@@ -12,6 +12,14 @@ export interface NightModeConfig {
   dimOpacity: number;
 }
 
+export interface MorningConfig {
+  enabled: boolean;
+  startHour: number;
+  endHour: number;
+  days: number[];
+  returnAfterSeconds: number;
+}
+
 interface AmbientConfig {
   enabled: boolean;
   resumeAfterSeconds: number;
@@ -100,6 +108,7 @@ interface DashboardConfig {
   timeFormat: TimeFormat;
   idleResetSeconds?: number;
   nightMode: NightModeConfig;
+  morning?: MorningConfig;
   ambient?: AmbientConfig;
   refresh: RefreshConfig;
   slides?: SlidesConfig;
@@ -112,6 +121,7 @@ interface DashboardConfig {
 }
 
 export interface HourlyForecast {
+  windKmh?: number;
   time: string;
   tempC: number;
   weatherCode: number;
@@ -160,6 +170,7 @@ export interface WeatherResponse {
   version: string;
   fetchedAt: string;
   config: DashboardConfig;
+  stale?: boolean;
   weather: CityWeather[];
 }
 
