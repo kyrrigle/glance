@@ -80,14 +80,6 @@
       "timezone": "America/New_York"
     },
     {
-      "id": "los-angeles",
-      "name": "Los Angeles",
-      "region": "CA",
-      "lat": 34.0522,
-      "lon": -118.2437,
-      "timezone": "America/Los_Angeles"
-    },
-    {
       "id": "new-york",
       "name": "New York",
       "region": "NY",
@@ -96,12 +88,20 @@
       "timezone": "America/New_York"
     },
     {
-      "id": "shanghai",
-      "name": "Shanghai",
-      "region": "CN",
-      "lat": 31.2304,
-      "lon": 121.4737,
-      "timezone": "Asia/Shanghai"
+      "id": "budapest",
+      "name": "Budapest",
+      "region": "HU",
+      "lat": 47.4979,
+      "lon": 19.0402,
+      "timezone": "Europe/Budapest"
+    },
+    {
+      "id": "chennai",
+      "name": "Chennai",
+      "region": "IN",
+      "lat": 13.0827,
+      "lon": 80.2707,
+      "timezone": "Asia/Kolkata"
     },
     {
       "id": "tokyo",
