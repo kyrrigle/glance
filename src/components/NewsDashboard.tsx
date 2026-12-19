@@ -9,10 +9,33 @@ export var NEWS_STORAGE_KEY = 'glance:lastNews:v2';
 var NEWS_POLL_MS = 15 * 60 * 1000;
 var POPOVER_AUTO_CLOSE_MS = 90 * 1000;
 
-// Column accent colors, cycled by feed position
-var FEED_ACCENTS = ['#ff6600', '#38bdf8', '#818cf8', '#34d399'];
+// Keep each source recognizable as headlines change.
+var FEED_ACCENTS = ['#ffab72', '#7dd3fc', '#b4afff', '#6ee7bd'];
 
-var CJK_RE = /[㐀-鿿]/;
+const HEADLINE_LIMIT = 5;
+
+// Take one story per feed per pass, preserving each publisher's order.
+function selectHeadlines(feeds: NewsFeed[]): NewsDetail[] {
+  const stories: NewsDetail[] = [];
+  const seen: string[] = [];
+  const positions = feeds.map(() => 0);
+  while (stories.length < HEADLINE_LIMIT) {
+    const before = stories.length;
+    for (let i = 0; i < feeds.length && stories.length < HEADLINE_LIMIT; i++) {
+      const feed = feeds[i];
+      while (positions[i] < feed.items.length) {
+        const item = feed.items[positions[i]++];
+        const key = item.url || item.title;
+        if (seen.indexOf(key) !== -1) continue;
+        seen.push(key);
+        stories.push({ feedName: feed.name, accent: FEED_ACCENTS[i % FEED_ACCENTS.length], item });
+        break;
+      }
+    }
+    if (stories.length === before) break;
+  }
+  return stories;
+}
 
 interface NewsDashboardProps {
   isActive: boolean;
@@ -225,8 +248,8 @@ export function NewsDashboard(props: NewsDashboardProps) {
   var nowMs = props.nowMs;
   var dateLabel = data ? formatHeaderDate(data.date) : '';
   var notConfigured = Boolean(data && !data.configured);
-  // One equal-width column per feed
-  var columnWidth = 'calc(' + String(100 / Math.max(1, feeds.length)) + '% - 12px)';
+  const headlines = selectHeadlines(feeds);
+  const unavailable = feeds.filter(feed => feed.error).map(feed => feed.name);
 
   return (
     <div class="news-slide">
@@ -267,54 +290,27 @@ export function NewsDashboard(props: NewsDashboardProps) {
           <div class="news-setup">
             <div class="news-setup-hint">{loadError ? 'Unavailable · ' + loadError : 'Loading…'}</div>
           </div>
-        ) : (
-          <div class="news-grid">
-            {feeds.map(function (feed, feedIdx) {
-              var accent = FEED_ACCENTS[feedIdx % FEED_ACCENTS.length];
-              return (
-                <section
-                  key={'feed-' + String(feedIdx) + '-' + feed.url}
-                  class="news-card"
-                  style={{ width: columnWidth }}
-                  aria-label={feed.name}
-                >
-                  <div class="news-card-accent" style={{ backgroundColor: accent }} />
-                  <div class="news-card-head">
-                    <span class="news-badge" style={{ backgroundColor: accent }}>
-                      {(feed.name || '?').charAt(0).toUpperCase()}
-                    </span>
-                    <span class="news-card-title">{feed.name}</span>
-                  </div>
-                  <ol class="news-list">
-                    {feed.items.length === 0 ? (
-                      <li class="news-empty">
-                        {feed.error ? 'Unavailable · ' + feed.error : 'No items'}
-                      </li>
-                    ) : null}
-                    {feed.items.map(function (item, itemIdx) {
-                      return (
-                        <li
-                          key={'item-' + String(itemIdx) + '-' + item.url}
-                          class={CJK_RE.test(item.title) ? 'news-item news-item-zh' : 'news-item'}
-                          onClick={function () {
-                            setDetail({ feedName: feed.name, accent: accent, item: item });
-                          }}
-                        >
-                          <div class="news-item-main">
-                            <div class="news-item-title news-clamp-2">{item.title}</div>
-                            <div class="news-item-meta">
-                              {item.publishedMs ? <span>{formatTimeAgo(item.publishedMs, nowMs)}</span> : null}
-                              {item.source ? <span class="news-domain">{item.source}</span> : null}
-                            </div>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </section>
-              );
-            })}
+        ) : headlines.length === 0 ? (
+          <div class="news-setup">
+            <div class="news-setup-title">{unavailable.length ? 'Feeds unavailable' : 'No headlines yet'}</div>
           </div>
+        ) : (
+          <>
+            <ol class="news-list">
+              {headlines.map(story => (
+                <li key={story.item.url || story.item.title} class="news-item">
+                  <button type="button" onClick={() => setDetail(story)}>
+                    <span class="news-item-meta">
+                      <span class="news-source" style={{ color: story.accent }}>{story.feedName}</span>
+                      {story.item.publishedMs ? <span>{formatTimeAgo(story.item.publishedMs, nowMs)}</span> : null}
+                    </span>
+                    <span class="news-item-title">{story.item.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {unavailable.length > 0 && <div class="news-unavailable">Unavailable · {unavailable.join(', ')}</div>}
+          </>
         )}
       </div>
 

@@ -97,8 +97,7 @@ const PAGES = [
     slide: 4,
     query: '',
     readyExpr: `Boolean(
-      document.querySelectorAll('.news-card').length >= 1 &&
-      document.querySelectorAll('.news-item-title').length >= 5
+      document.querySelector('.news-item-title')
     )`,
     settleMs: 800,
   },
