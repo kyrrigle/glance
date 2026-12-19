@@ -65,12 +65,12 @@
   },
   "cities": [
     {
-      "id": "sunnyvale",
-      "name": "Sunnyvale",
-      "region": "CA",
-      "lat": 37.3688,
-      "lon": -122.0363,
-      "timezone": "America/Los_Angeles"
+      "id": "milton",
+      "name": "Milton",
+      "region": "MA",
+      "lat": 42.24954,
+      "lon": -71.06616,
+      "timezone": "America/New_York"
     },
     {
       "id": "los-angeles",
