@@ -91,9 +91,9 @@ function resolveEnabledSlides(
 ): { [idx: number]: boolean } {
   var map: { [idx: number]: boolean } = {
     0: !raw || raw.weather !== false,
-    1: !raw || raw.stocks !== false,
+    1: !!raw && raw.stocks === true,
     2: !raw || raw.calendar !== false,
-    3: !raw || raw.world !== false,
+    3: !!raw && raw.world === true,
     4: !raw || raw.news !== false,
     5: !raw || raw.photos !== false,
   };
@@ -725,34 +725,6 @@ function DashboardShell(props: DashboardShellProps) {
     };
   }, []);
 
-  // Desktop keyboard navigation & interaction (any key pauses auto-rotate)
-  useEffect(function () {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.isTrusted === false) return;
-      if (
-        e.key !== 'Shift' &&
-        e.key !== 'Control' &&
-        e.key !== 'Alt' &&
-        e.key !== 'Meta'
-      ) {
-        recordUserActivity();
-      }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-        setActiveSlide(function (prev) {
-          return prev < TOTAL_SLIDES - 1 ? prev + 1 : prev;
-        });
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-        setActiveSlide(function (prev) {
-          return prev > 0 ? prev - 1 : prev;
-        });
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return function () {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
-
   // Minute-aligned clock heartbeat (avoids 60x/min full-tree re-renders on iPad mini 2)
   useEffect(function () {
     var timerId: number | null = null;
@@ -926,6 +898,34 @@ function DashboardShell(props: DashboardShellProps) {
     }
   }
   var enabledSlidesKey = enabledSlideList.join(',');
+
+  // Desktop keyboard navigation & interaction (any key pauses auto-rotate)
+  useEffect(function () {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.isTrusted === false) return;
+      if (
+        e.key !== 'Shift' &&
+        e.key !== 'Control' &&
+        e.key !== 'Alt' &&
+        e.key !== 'Meta'
+      ) {
+        recordUserActivity();
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+        setActiveSlide(function (prev) {
+          return enabledSlideList[enabledSlideList.indexOf(prev) + 1] ?? prev;
+        });
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+        setActiveSlide(function (prev) {
+          return enabledSlideList[enabledSlideList.indexOf(prev) - 1] ?? prev;
+        });
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return function () {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [enabledSlidesKey]);
 
   // If the current (or restored) activeSlide was disabled in config, snap to the first enabled slide
   useEffect(

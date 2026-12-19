@@ -18,9 +18,9 @@
   },
   "slides": {
     "weather": true,
-    "stocks": true,
+    "stocks": false,
     "calendar": true,
-    "world": true,
+    "world": false,
     "news": true,
     "photos": true
   },
@@ -30,9 +30,7 @@
     "manualPauseSeconds": 60,
     "schedule": [
       { "slide": "weather", "seconds": 15 },
-      { "slide": "stocks", "seconds": 15 },
       { "slide": "calendar", "seconds": 15 },
-      { "slide": "world", "seconds": 15 },
       { "slide": "news", "seconds": 30 },
       { "slide": "photos", "seconds": 30 }
     ]

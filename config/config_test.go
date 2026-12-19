@@ -9,11 +9,13 @@ func TestParseAndNormalizeCarouselSchedule(t *testing.T) {
 		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
 	}
 
+	if *cfg.Slides.Stocks || *cfg.Slides.World {
+		t.Fatal("stocks and world should be disabled in the embedded dashboard")
+	}
+
 	want := []CarouselScheduleStep{
 		{Slide: "weather", Seconds: 15},
-		{Slide: "stocks", Seconds: 15},
 		{Slide: "calendar", Seconds: 15},
-		{Slide: "world", Seconds: 15},
 		{Slide: "news", Seconds: 30},
 		{Slide: "photos", Seconds: 30},
 	}

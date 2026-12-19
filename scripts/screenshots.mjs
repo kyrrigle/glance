@@ -518,6 +518,7 @@ async function main() {
     fs.mkdirSync(OUT_DIR, { recursive: true });
 
     for (const page of pages) {
+      if (cfg.slides?.[page.name] === false) continue;
       await cdp.send('Runtime.evaluate', {
         expression: `localStorage.setItem('glance:activeSlide:v1', ${JSON.stringify(String(page.slide))})`,
       });
